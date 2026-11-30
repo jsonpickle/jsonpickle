@@ -803,6 +803,40 @@ def test_builtin_function():
     assert expect is actual
 
 
+class FuncNested:
+    """A decorator wrapper that shadows the function it wraps at module level."""
+
+    def __init__(self, func):
+        self.func = func
+
+    def __call__(self, *args, **kwargs):
+        return self.func(*args, **kwargs)
+
+
+def _nester(func):
+    return FuncNested(func)
+
+
+@_nester
+def decorated_function_that_shadows_itself():
+    return "Mate"
+
+
+def test_decorated_function_roundtrips_as_plain_function():
+    """A function shadowed by its decorator wrapper decodes to the function,
+    not to the wrapper that now owns its qualname at module level (#467)."""
+    original = decorated_function_that_shadows_itself
+    assert type(original) is FuncNested
+    assert type(original.func) is not FuncNested
+
+    encoded = jsonpickle.encode(original)
+    decoded = jsonpickle.decode(encoded)
+
+    assert type(decoded) is FuncNested
+    assert type(decoded.func) is not FuncNested
+    assert decoded() == "Mate"
+
+
 def test_restore_legacy_builtins():
     """Decoding is backwards compatible.
 

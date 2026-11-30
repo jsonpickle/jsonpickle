@@ -502,7 +502,24 @@ def importable_name(cls: type | Callable[..., Any]) -> str:
             module = cls.__self__.__module__
         else:
             module = cls.__self__.__class__.__module__
-    return f"{module}.{name}"
+    result = f"{module}.{name}"
+
+    # A decorator that replaces a function at module level with a wrapper
+    # object leaves the original function reachable only through that wrapper.
+    # The function's qualname still names the (now rebound) module attribute,
+    # so the plain path resolves to the wrapper on load and decodes to the
+    # wrong type. When the binding is not the function itself, look for an
+    # attribute on it that holds this exact function and encode that longer
+    # path, which loadclass() already supports (it walks dotted attributes).
+    if isinstance(cls, types.FunctionType) and "." not in name:
+        mod = sys.modules.get(cls.__module__)
+        if mod is not None:
+            binding = getattr(mod, name, None)
+            if binding is not cls:
+                for attr in ("__wrapped__", "func", "__func__"):
+                    if getattr(binding, attr, None) is cls:
+                        return f"{result}.{attr}"
+    return result
 
 
 def _getattr_path(obj: Any, path: str) -> Any:
