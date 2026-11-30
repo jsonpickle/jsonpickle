@@ -308,10 +308,11 @@ class Pickler:
         if self.unpicklable and self.make_refs:
             result = self._flatten_impl(obj)
         else:
+            key = (id(obj), self._depth) if self._max_depth is not None else id(obj)
             try:
-                result = self._flattened[id(obj)]
+                result = self._flattened[key]
             except KeyError:
-                result = self._flattened[id(obj)] = self._flatten_impl(obj)
+                result = self._flattened[key] = self._flatten_impl(obj)
         return result
 
     def flatten(self, obj: Any, reset: bool = True) -> Any:

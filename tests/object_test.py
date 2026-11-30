@@ -1291,3 +1291,14 @@ def test_ossfuzz_566854432():
     value = """{"py/object": "builtins.ValueError", "json://9": []}"""
     actual = jsonpickle.loads(value)
     assert isinstance(actual, ValueError)
+
+def test_max_depth_memoization_tracks_depth():
+    obj = [1]
+    first = [[obj], obj]
+    second = [obj, [obj]]
+    expected_first = '[["[1]"], [1]]'
+    expected_second = '[[1], ["[1]"]]'
+    assert jsonpickle.encode(first, make_refs=False, max_depth=2) == expected_first
+    assert jsonpickle.encode(second, make_refs=False, max_depth=2) == expected_second
+    assert jsonpickle.encode(first, unpicklable=False, max_depth=2) == expected_first
+    assert jsonpickle.encode(second, unpicklable=False, max_depth=2) == expected_second
