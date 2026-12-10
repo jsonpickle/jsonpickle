@@ -135,6 +135,10 @@ class NumpyNDArrayHandler(NumpyBaseHandler):
         self.flatten_dtype(obj.dtype.newbyteorder("N"), data)
         self.flatten_flags(obj, data)
         data["values"] = self.context.flatten(obj.tolist(), reset=False)
+        if obj.ndim == 0:
+            # tolist() returns a scalar for 0-d arrays, losing the shape;
+            # mark it so restore rebuilds a 0-d rather than 1-d array
+            data["zero_dimensional"] = True
         if 0 in obj.shape or obj.dtype == object:
             # add shape information explicitly as it cannot be
             # inferred from an empty list or a list of sequence objects
@@ -144,6 +148,14 @@ class NumpyNDArrayHandler(NumpyBaseHandler):
     def restore(self, data: dict[str, Any]) -> npt.NDArray[Any]:
         values = self.context.restore(data["values"], reset=False)
         dtype = self.restore_dtype(data)
+        if data.get("zero_dimensional"):
+            # scalar ``values`` (a tolist() result) rather than nested lists;
+            # assigning via [()] also handles object/structured dtypes whose
+            # scalar cannot be built by np.array(values, dtype=...)[()]
+            arr = np.empty((), dtype=dtype)
+            arr[()] = values
+            self.restore_flags(data, arr)
+            return arr
         shape = data.get("shape", None)
         if dtype == object and shape is not None:
             arr = object_array(values, tuple(shape), data.get("order", "C"))
@@ -238,12 +250,18 @@ class NumpyNDArrayHandlerBinary(NumpyNDArrayHandler):
     def restore(self, data: dict[str, Any]) -> npt.NDArray[Any]:
         """decode numpy from json"""
         values = data["values"]
-        if isinstance(values, list):
-            # decode text representation
+        if data.get("zero_dimensional") or isinstance(values, list):
+            # decode text representation (0-d scalars are not lists)
             arr = super().restore(data)
-        elif isinstance(values, (int, float)):
-            # single-value array
-            arr = np.array([values], dtype=self.restore_dtype(data))
+        elif isinstance(values, (int, float, bool)):
+            if "shape" in data:
+                # text scalar carrying an explicit shape, e.g. a 0-d array
+                # encoded before the zero_dimensional marker existed
+                arr = super().restore(data)
+            else:
+                # single-value array
+                arr = np.array([values], dtype=self.restore_dtype(data))
+                self.restore_flags(data, arr)
         else:
             # decode binary representation
             dtype = self.restore_dtype(data)

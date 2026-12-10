@@ -73,6 +73,10 @@ v5.0.0
       ``unpicklable=False``. They now fall back to a lossy representation. (#444)
     * Fix bug where dict keys equal to a reserved wire tag (e.g. ``py/object``,
       ``py/id``) were silently dropped when encoding with ``keys=True``. (+611)
+    * Fix bug where zero-dimensional NumPy arrays lost their shape on
+      round-trip (restored as 1-d), and string 0-d arrays failed to decode
+      via the binary path. A ``zero_dimensional`` marker is now recorded on
+      the text representation. (#655)
     * Fix bug where round-tripping a non-contiguous numpy view whose base is
       shared with another view raised ``ValueError: strides is incompatible ...``.
       The decorative ``values`` emitted for a referenced array no longer consume a

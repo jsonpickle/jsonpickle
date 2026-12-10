@@ -399,6 +399,46 @@ def test_zero_dimensional_array():
     npt.assert_array_equal(expect, actual)
 
 
+@pytest.mark.parametrize(
+    "expect",
+    [
+        np.array(42),
+        np.array(0.0, dtype="float64"),
+        np.array("hello"),
+        np.array("hello", dtype=object),
+        np.array(True),
+        np.array(1 + 2j),
+        np.array([1, 2], dtype=object),
+    ],
+)
+def test_zero_dimensional_roundtrip(expect):
+    """0-d arrays keep shape () through the text path (#655)"""
+    actual = roundtrip(expect)
+    assert actual.shape == expect.shape
+    assert actual.dtype == expect.dtype
+    npt.assert_array_equal(expect, actual)
+
+
+def test_zero_dimensional_preserves_writeable_flag():
+    expect = np.array(42)
+    expect.flags.writeable = False
+    actual = roundtrip(expect)
+    assert actual.shape == ()
+    assert actual.flags.writeable is False
+    npt.assert_array_equal(expect, actual)
+
+
+def test_zero_dimensional_legacy_payload():
+    """Pre-marker payloads with an explicit shape still restore as 0-d"""
+    payload = (
+        '{"py/object": "numpy.ndarray", "dtype": "int64", "values": 42, "shape": []}'
+    )
+    actual = jsonpickle.decode(payload)
+    assert actual.shape == ()
+    assert actual.dtype == np.dtype("int64")
+    assert int(actual) == 42
+
+
 def test_nested_data_list_of_dict_with_list_keys():
     """Ensure we can handle numpy arrays within a nested structure"""
     expect = [{"key": [np.array(0)]}]
