@@ -172,6 +172,11 @@ def _wrap_string_slot(string: str | Sequence[str]) -> Sequence[str]:
     return string
 
 
+def _is_escaped_string_key(key: str) -> bool:
+    """Return True if the string key *key* is written as a json:// key."""
+    return key.startswith(tags.JSON_KEY) or key in tags.RESERVED
+
+
 class Pickler:
     def __init__(
         self,
@@ -801,14 +806,10 @@ class Pickler:
         self, k: str, v: Any, data: dict[str, Any]
     ) -> dict[str, Any]:
         """Flatten string key/value pairs only."""
-        if (
-            isinstance(k, str)
-            and (k.startswith(tags.JSON_KEY) or k in tags.RESERVED)
-            and self.keys
-        ):
-            # Escape data keys colliding with the json:// prefix or a reserved
-            # wire tag; must run before _is_picklable, which drops RESERVED keys.
-            data[self._escape_key(k)] = self._flatten(v)
+        if isinstance(k, str) and self.keys and _is_escaped_string_key(k):
+            # Escaped string keys are written by the second phase of
+            # _flatten_dict_obj(), together with the non-string keys, so that
+            # the encoder visits values in the same order as the decoder.
             return data
         if not util._is_picklable(k, v):
             return data
@@ -846,10 +847,18 @@ class Pickler:
             for k, v in util.items(obj, exclude=exclude):
                 flatten(k, v, data)
 
-            # Phase 2: serialize non-string keys.
-            flatten = self._flatten_non_string_key_value_pair
+            # Phase 2: serialize keys written as json:// keys, in the dict's
+            # insertion order. These are the non-string keys and the string
+            # keys that collide with the json:// prefix or a reserved wire tag.
+            # The decoder restores json:// keys after all other keys, so the
+            # encoder has to flatten their values in this phase too, or later
+            # py/id references point at the wrong object.
             for k, v in util.items(obj, exclude=exclude):
-                flatten(k, v, data)
+                if isinstance(k, str):
+                    if _is_escaped_string_key(k):
+                        data[self._escape_key(k)] = self._flatten(v)
+                else:
+                    self._flatten_non_string_key_value_pair(k, v, data)
         else:
             # If we have string keys only then we only need a single pass.
             flatten = self._flatten_key_value_pair
