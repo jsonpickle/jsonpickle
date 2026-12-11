@@ -173,7 +173,7 @@ def _wrap_string_slot(string: str | Sequence[str]) -> Sequence[str]:
 
 
 def _is_escaped_string_key(key: str) -> bool:
-    """Return True if the string key *key* is written as a json:// key."""
+    """Return True if the string key "key" is written as a json:// key."""
     return key.startswith(tags.JSON_KEY) or key in tags.RESERVED
 
 
