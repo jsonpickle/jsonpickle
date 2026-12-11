@@ -1083,6 +1083,24 @@ def test_reserved_tag_dict_key_nested_in_object_with_keys_enabled():
     assert restored.child == {tags.OBJECT: "x", "k": "cd"}
 
 
+@pytest.mark.parametrize("escaped_key", ["py/object", "py/id", "json://x"])
+def test_escaped_string_key_does_not_shift_references(escaped_key):
+    """A dict key written as a json:// key must not shift later py/id references."""
+    shared = [1]
+    data = {escaped_key: shared, "a": {"b": shared}}
+    restored = jsonpickle.decode(jsonpickle.encode(data, keys=True), keys=True)
+    assert restored[escaped_key] == [1]
+    assert restored[escaped_key] is restored["a"]["b"]
+
+
+def test_escaped_string_key_nested_in_dict_does_not_shift_references():
+    """Escaped keys in a nested dict must not shift later py/id references"""
+    shared = [1]
+    data = {"a": {"py/object": shared, "b": {"c": shared}}}
+    restored = jsonpickle.decode(jsonpickle.encode(data, keys=True), keys=True)
+    assert restored["a"]["py/object"] is restored["a"]["b"]["c"]
+
+
 def test_string_key_not_requiring_escape_dict_keys_with_keys_enabled():
     """String keys that do not require escaping are not escaped"""
     str_dict = {"name": [1, 2]}
