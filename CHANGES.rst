@@ -73,10 +73,10 @@ v5.0.0
       ``unpicklable=False``. They now fall back to a lossy representation. (#444)
     * Fix bug where dict keys equal to a reserved wire tag (e.g. ``py/object``,
       ``py/id``) were silently dropped when encoding with ``keys=True``. (+611)
-    * Fix bug where a dict key that is written as a ``json://`` key (a reserved
-      wire tag such as ``py/object``, or a key starting with ``json://``) made the
-      encoder visit dict values in a different order than the decoder, so later
-      ``py/id`` references pointed at the wrong object when ``keys=True``. (+656)
+    * Fix bug where a dict key that is written as a ``json://`` key, either due to a
+      reserved wire tag (such as ``py/object``) or a key starting with ``json://``,
+      made the encoder visit dict values in a different order than the decoder, so
+      later ``py/id`` references pointed at the wrong object when ``keys=True``. (+656)
     * Fix bug where round-tripping a non-contiguous numpy view whose base is
       shared with another view raised ``ValueError: strides is incompatible ...``.
       The decorative ``values`` emitted for a referenced array no longer consume a

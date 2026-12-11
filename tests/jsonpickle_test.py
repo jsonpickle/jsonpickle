@@ -1088,8 +1088,7 @@ def test_escaped_string_key_does_not_shift_references(escaped_key):
     """A dict key written as a json:// key must not shift later py/id references."""
     shared = [1]
     data = {escaped_key: shared, "a": {"b": shared}}
-    pickled = jsonpickle.encode(data, keys=True)
-    restored = jsonpickle.decode(pickled, keys=True)
+    restored = jsonpickle.decode(jsonpickle.encode(data, keys=True), keys=True)
     assert restored[escaped_key] == [1]
     assert restored[escaped_key] is restored["a"]["b"]
 
