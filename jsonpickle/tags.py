@@ -35,6 +35,8 @@ TYPE: str = "py/type"
 
 # All reserved tag names
 RESERVED: set[str] = {
+    B64,
+    B85,
     BYTES,
     BYTEARRAY,
     FUNCTION,

@@ -142,6 +142,10 @@ v5.0.0
       from the wrong memory and silently returned the wrong values. (+651)
     * Fix bug where a small numpy structured array with a fixed-shape field failed to
       decode. (+662)
+    * Fix bug where a plain dict with a ``py/b64`` or ``py/b85`` key was decoded
+      as ``bytes``, losing its other keys. Both tags are now reserved, so such
+      keys are escaped with ``keys=True`` and dropped with ``keys=False``, like
+      the other wire tags. (#659) (+660)
 
 v4.1.2
 ======
