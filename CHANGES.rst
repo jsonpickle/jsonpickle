@@ -76,7 +76,7 @@ v5.0.0
     * Fix bug where a plain dict with a ``py/b64`` or ``py/b85`` key was decoded
       as ``bytes``, losing its other keys. Both tags are now reserved, so such
       keys are escaped with ``keys=True`` and dropped with ``keys=False``, like
-      the other wire tags. (#<issue>) (+<PR>)
+      the other wire tags. (#659) (+660)
     * Fix bug where round-tripping a non-contiguous numpy view whose base is
       shared with another view raised ``ValueError: strides is incompatible ...``.
       The decorative ``values`` emitted for a referenced array no longer consume a
