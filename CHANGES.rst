@@ -143,7 +143,7 @@ v5.0.0
     * Objects of a class that defines ``__setstate__()`` but not ``__getstate__()`` are now
       encoded with a ``py/state`` entry, so ``__setstate__()`` is called with the instance
       ``__dict__`` when they are decoded, as in ``pickle``. Objects encoded by earlier versions
-      decode as before. (#307)
+      decode as before. (#307) (+658)
 
 v4.1.2
 ======
