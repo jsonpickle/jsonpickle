@@ -2238,3 +2238,62 @@ def test_repeat_objects_are_expanded():
     assert flattened["passengers"][1]["name"] == "bob"
     assert flattened["driver"]["child"]["name"] == "bob"
     assert flattened["passengers"][0]["child"]["name"] == "bob"
+
+
+class SetstateOnly:
+    """A class with a __setstate__() and no __getstate__()"""
+
+    setstate_calls = 0
+
+    def __init__(self):
+        self.var = 55
+
+    def __setstate__(self, state):
+        self.setstate_calls += 1
+        self.__dict__.update(state)
+
+
+def test_setstate_is_called_without_getstate():
+    """__setstate__() receives the instance __dict__, as it does under pickle"""
+    obj = SetstateOnly()
+    encoded = jsonpickle.encode(obj)
+    assert "py/state" in encoded
+    decoded = jsonpickle.decode(encoded)
+    assert isinstance(decoded, SetstateOnly)
+    assert decoded.var == 55
+    assert decoded.setstate_calls == 1
+
+
+def test_setstate_without_getstate_decodes_older_output():
+    """Output without py/state, written by older versions, still decodes"""
+    decoded = jsonpickle.decode(f'{{"py/object": "{__name__}.SetstateOnly", "var": 7}}')
+    assert isinstance(decoded, SetstateOnly)
+    assert decoded.var == 7
+
+
+def test_setstate_without_getstate_keeps_nested_references():
+    """An object shared by two fields is still shared after __setstate__()"""
+    shared = Thing("shared")
+    obj = SetstateOnly()
+    obj.first = shared
+    obj.second = shared
+    decoded = jsonpickle.decode(jsonpickle.encode(obj))
+    assert decoded.first is decoded.second
+    assert decoded.first.name == "shared"
+
+
+class SetstateOnlyList(list):
+    """A list subclass with a __setstate__() and no __getstate__()"""
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+
+
+def test_setstate_without_getstate_keeps_container_items():
+    """The items of a list subclass are still encoded next to its attributes"""
+    obj = SetstateOnlyList([1, 2])
+    obj.extra = 3
+    decoded = jsonpickle.decode(jsonpickle.encode(obj))
+    assert isinstance(decoded, SetstateOnlyList)
+    assert list(decoded) == [1, 2]
+    assert decoded.extra == 3

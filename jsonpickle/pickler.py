@@ -422,6 +422,14 @@ class Pickler:
 
         return data
 
+    @staticmethod
+    def _default_state(obj: Any) -> Any:
+        """The state pickle gives __setstate__() for a class without __getstate__()."""
+        getstate = getattr(obj, "__getstate__", None)
+        if getstate is not None:  # Python 3.11+
+            return getstate()
+        return getattr(obj, "__dict__", None)
+
     def _getstate(self, obj: Any, data: dict[str, Any]) -> dict[str, Any]:
         state = self._flatten(obj)
         if self.unpicklable:
@@ -588,6 +596,14 @@ class Pickler:
         ).__getstate__ is not getattr(object, "__getstate__", None)
         # not using has_method since __getstate__() is handled separately below
         # Note: on Python 3.11+, all objects have __getstate__.
+        # pickle hands the instance __dict__ to __setstate__() even when the class
+        # has no __getstate__() of its own, so do the same.
+        # Containers are left out: their items would be lost from the output.
+        has_own_setstate = (
+            not has_own_getstate
+            and hasattr(type(obj), "__setstate__")
+            and not isinstance(obj, (dict, list, tuple, set, frozenset))
+        )
 
         if has_class:
             cls = obj.__class__
@@ -682,9 +698,11 @@ class Pickler:
             if has_getinitargs:
                 data[tags.INITARGS] = self._flatten(obj.__getinitargs__())
 
-        if has_own_getstate:
+        if has_own_getstate or has_own_setstate:
             try:
-                state = obj.__getstate__()
+                state = (
+                    obj.__getstate__() if has_own_getstate else self._default_state(obj)
+                )
             except TypeError:
                 # Has getstate but it cannot be called, e.g. file descriptors
                 # in Python3
