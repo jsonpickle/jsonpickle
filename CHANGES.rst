@@ -140,6 +140,10 @@ v5.0.0
     * Fix bug where a Fortran-ordered numpy array stored as binary was decoded in C
       order, so a view of it (e.g. ``a[:, 1:3]`` stored next to ``a``) was rebuilt
       from the wrong memory and silently returned the wrong values. (+651)
+    * Objects of a class that defines ``__setstate__()`` but not ``__getstate__()`` are now
+      encoded with a ``py/state`` entry, so ``__setstate__()`` is called with the instance
+      ``__dict__`` when they are decoded, as in ``pickle``. Objects encoded by earlier versions
+      decode as before. (#307) (+658)
 
 v4.1.2
 ======
