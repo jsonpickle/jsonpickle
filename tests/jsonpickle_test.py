@@ -1075,6 +1075,24 @@ def test_reserved_tag_dict_keys_with_keys_enabled(reserved):
     assert unpickled == data
 
 
+@pytest.mark.parametrize("tag", [tags.B64, tags.B85])
+def test_bytes_tag_dict_keys_round_trip_with_keys_enabled(tag):
+    """A user dict keyed by a bytes wire tag is not decoded as bytes."""
+    data = {tag: "QUJD", "normal": 1}
+    pickled = jsonpickle.encode(data, keys=True)
+    unpickled = jsonpickle.decode(pickled, keys=True)
+    assert unpickled == data
+
+
+@pytest.mark.parametrize("tag", [tags.B64, tags.B85])
+def test_bytes_tag_dict_keys_stay_dict_with_keys_disabled(tag):
+    """Without keys=True a bytes wire tag key is dropped like other tags."""
+    data = {tag: "QUJD", "normal": 1}
+    pickled = jsonpickle.encode(data, keys=False)
+    unpickled = jsonpickle.decode(pickled, keys=False)
+    assert unpickled == {"normal": 1}
+
+
 def test_reserved_tag_dict_key_nested_in_object_with_keys_enabled():
     """A reserved-tag data key survives even inside a custom object's dict field."""
     thing = Thing("holder")
