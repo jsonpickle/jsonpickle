@@ -52,6 +52,21 @@ def object_array(
     return np.asarray(arr.reshape(shape), order=order)
 
 
+def array_tolist(arr: npt.NDArray[Any]) -> Any:
+    """ndarray.tolist(), except that fixed-shape fields of a structured dtype
+    also become lists instead of ndarray views into arr"""
+    if not arr.dtype.names:
+        return arr.tolist()
+    fields = [array_tolist(arr[name]) for name in arr.dtype.names]
+    return _zip_records(fields, arr.ndim)
+
+
+def _zip_records(fields: list[Any], depth: int) -> Any:
+    if depth == 0:
+        return tuple(fields)
+    return [_zip_records(list(row), depth - 1) for row in zip(*fields)]
+
+
 class NumpyBaseHandler(BaseHandler):
     def flatten_dtype(self, dtype: npt.DTypeLike, data: dict[str, Any]) -> None:
         if hasattr(dtype, "tostring"):
@@ -134,7 +149,7 @@ class NumpyNDArrayHandler(NumpyBaseHandler):
     def flatten(self, obj: npt.NDArray[Any], data: dict[str, Any]) -> dict[str, Any]:
         self.flatten_dtype(obj.dtype.newbyteorder("N"), data)
         self.flatten_flags(obj, data)
-        data["values"] = self.context.flatten(obj.tolist(), reset=False)
+        data["values"] = self.context.flatten(array_tolist(obj), reset=False)
         if 0 in obj.shape or obj.dtype == object:
             # add shape information explicitly as it cannot be
             # inferred from an empty list or a list of sequence objects

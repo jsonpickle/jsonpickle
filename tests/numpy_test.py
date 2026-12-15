@@ -17,6 +17,16 @@ import jsonpickle
 import jsonpickle.ext.numpy
 from jsonpickle import handlers
 
+SUBARRAY_DTYPES = {
+    "1d": [("a", "<i8"), ("b", "<u4", (3,))],
+    "2d": [("m", "<f8", (2, 2))],
+    "nested struct": [("a", "i2"), ("s", [("x", "i4"), ("y", "f4", (2,))], (2,))],
+    # the layout sklearn >= 1.10 uses for decision tree nodes
+    "aligned": np.dtype(
+        [("left", "<i8"), ("bits", "<u4", (8,)), ("flag", "u1")], align=True
+    ),
+}
+
 
 @pytest.fixture(scope="module", autouse=True)
 def numpy_extension():
@@ -514,6 +524,44 @@ def test_np_structured_scalar_roundtrip():
     decoded = assert_scalar_roundtrip(np.array([(1, 2.5, b"xy")], dtype=dtype)[0])
     assert decoded["a"] == 1
     assert decoded["c"] == b"xy"
+
+
+def fill_fields(arr):
+    if arr.dtype.names:
+        for name in arr.dtype.names:
+            fill_fields(arr[name])
+    else:
+        arr[...] = (np.arange(arr.size) % 100).reshape(arr.shape)
+
+
+@pytest.mark.parametrize("dtype", SUBARRAY_DTYPES.values(), ids=SUBARRAY_DTYPES)
+@pytest.mark.parametrize("size", [3, 30])
+def test_structured_array_with_subarray_field(dtype, size):
+    """tolist() leaves subarray fields as ndarrays, which we still
+    need to roundtrip when the array is stored as text"""
+    expect = np.zeros(size, dtype=dtype)
+    fill_fields(expect)
+    actual = roundtrip(expect)
+    assert actual.dtype == expect.dtype
+    npt.assert_array_equal(actual, expect)
+
+    view = roundtrip(expect[1:])
+    assert view.dtype == expect.dtype
+    npt.assert_array_equal(view, expect[1:])
+
+
+def test_structured_array_object_field_beside_subarray_field():
+    """Values held in an object field are encoded as themselves, not
+    converted like the subarray fields next to them"""
+    expect = np.empty(2, dtype=[("b", "u4", (2,)), ("o", object)])
+    expect["b"] = [[1, 2], [3, 4]]
+    expect[0]["o"] = np.arange(3)
+    expect[1]["o"] = datetime.date(2026, 1, 2)
+    actual = roundtrip(expect)
+    npt.assert_array_equal(actual["b"], expect["b"])
+    assert isinstance(actual[0]["o"], np.ndarray)
+    npt.assert_array_equal(actual[0]["o"], expect[0]["o"])
+    assert actual[1]["o"] == expect[1]["o"]
 
 
 def test_np_extended_precision_scalar_roundtrip():

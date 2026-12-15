@@ -140,6 +140,8 @@ v5.0.0
     * Fix bug where a Fortran-ordered numpy array stored as binary was decoded in C
       order, so a view of it (e.g. ``a[:, 1:3]`` stored next to ``a``) was rebuilt
       from the wrong memory and silently returned the wrong values. (+651)
+    * Fix bug where a small numpy structured array with a fixed-shape field failed to
+      decode. (+662)
 
 v4.1.2
 ======
