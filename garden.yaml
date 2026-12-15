@@ -87,6 +87,7 @@ trees:
       GREsau: "git@github.com:GREsau/jsonpickle.git"
       hartwork: "git@github.com:hartwork/jsonpickle.git"
       hroncok: "git@github.com:hroncok/jsonpickle.git"
+      iefken: "git@github.com:iefken/jsonpickle.git"
       jaraco: "git@github.com:jaraco/jsonpickle.git"
       marcintustin: "git@github.com:marcintustin/jsonpickle.git"
       paulocheque: "git@github.com:paulocheque/jsonpickle.git"
