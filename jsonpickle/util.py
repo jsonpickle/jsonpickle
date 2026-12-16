@@ -621,7 +621,9 @@ def items(
 
 
 def loadclass(
-    module_and_name: str, classes: dict[str, type] | None = None
+    module_and_name: str,
+    classes: dict[str, type] | None = None,
+    strict: bool = False,
 ) -> Any | None:
     """Loads the module and returns the class.
 
@@ -634,6 +636,12 @@ def loadclass(
     >>> loadclass('builtins.int')()
     0
 
+    :param strict: If True, only classes registered via `classes` may be
+        returned. The name is never resolved via an unrestricted global
+        import. This is for callers decoding untrusted input who passed
+        `classes` expecting it to act as an allowlist: by default (and for
+        backwards compatibility) `classes` is additive only, see
+        ``decode(classes_strict=...)``.
     """
     # Check if the class exists in a caller-provided scope
     if classes:
@@ -645,6 +653,14 @@ def loadclass(
                 return classes[module_and_name.rsplit(".", 1)[-1]]
             except KeyError:
                 pass
+    if strict:
+        # Do not fall through to an unrestricted global import: the caller
+        # asked for `classes` to be treated as an allowlist. `builtins.NoneType`
+        # is exempted below since it is only ever used internally to represent
+        # the `None` singleton's type and carries no code-execution risk.
+        if module_and_name == "builtins.NoneType":
+            return type(None)
+        return None
     # Otherwise, load classes from globally-accessible imports
     names = module_and_name.split(".")
     # First assume that everything up to the last dot is the module name,

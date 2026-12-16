@@ -26,6 +26,7 @@ def decode(
     reset: bool = True,
     safe: bool = True,
     classes: ClassesType | None = None,
+    classes_strict: bool = False,
     on_missing: MissingHandler = "ignore",
     handle_readonly: bool = False,
     handler_context: Any = None,
@@ -66,6 +67,21 @@ def decode(
         be used to deserialize encoded objects into a new class. An example of using
         this argument can be found in examples/changing_class_path.py on GitHub.
 
+        .. warning::
+
+            By default, `classes` is additive only: names not found there still
+            fall back to an unrestricted global import, so `classes` does NOT
+            act as an allowlist and does not make it safe to decode untrusted
+            input. Pass ``classes_strict=True`` if you need that restriction.
+
+    :param classes_strict: If set to ``True``, only the classes/functions supplied
+        via `classes` may be constructed or called; anything else encountered in
+        `obj`/`py/type`/`py/function`/`py/reduce` tags resolves to ``None`` (handled
+        like any other missing class, see `on_missing`) instead of being imported
+        from the global module scope. Defaults to ``False`` for backwards
+        compatibility. This is still not a sandbox: a safelisted class's own
+        `__reduce__`/`__setstate__` runs as normal, so only pass trusted classes.
+
     :param on_missing: If set to 'error', it will raise an error if the class it's
         decoding is not found. If set to 'warn', it will warn you in said case.
         If set to a non-awaitable function, it will call said callback function
@@ -101,6 +117,7 @@ def decode(
         on_missing=on_missing,
         handle_readonly=handle_readonly,
         handler_context=handler_context,
+        classes_strict=classes_strict,
     )
     if handler_context is not None:
         context.handler_context = handler_context
@@ -205,7 +222,11 @@ def has_tag(obj: Any, tag: str) -> bool:
     return type(obj) is dict and tag in obj
 
 
-def getargs(obj: dict[str, Any], classes: dict[str, type] | None = None) -> Any:
+def getargs(
+    obj: dict[str, Any],
+    classes: dict[str, type] | None = None,
+    classes_strict: bool = False,
+) -> Any:
     """Return arguments suitable for __new__()"""
     # Let saved newargs take precedence over everything
     if has_tag(obj, tags.NEWARGSEX):
@@ -222,7 +243,7 @@ def getargs(obj: dict[str, Any], classes: dict[str, type] | None = None) -> Any:
         obj_dict = obj[tags.OBJECT]
     except KeyError:
         return []
-    typeref = util.loadclass(obj_dict, classes=classes)
+    typeref = util.loadclass(obj_dict, classes=classes, strict=classes_strict)
     if not typeref:
         return []
     if hasattr(typeref, "_fields") and len(typeref._fields) == len(seq_list):
@@ -324,12 +345,14 @@ class Unpickler:
         on_missing: MissingHandler = "ignore",
         handle_readonly: bool = False,
         handler_context: Any = None,
+        classes_strict: bool = False,
     ) -> None:
         self.backend = json
         self.keys = keys
         self.safe = safe
         self.on_missing = on_missing
         self.handle_readonly = handle_readonly
+        self.classes_strict = classes_strict
         # Custom context passed through to custom handlers, see #452
         self.handler_context = handler_context
 
@@ -566,7 +589,9 @@ class Unpickler:
             return None
 
     def _restore_type(self, obj: dict[str, Any]) -> Any:
-        typeref = util.loadclass(obj[tags.TYPE], classes=self._classes)
+        typeref = util.loadclass(
+            obj[tags.TYPE], classes=self._classes, strict=self.classes_strict
+        )
         if typeref is None:
             return obj
         return typeref
@@ -777,7 +802,7 @@ class Unpickler:
         if has_tag(obj, tags.NEWARGSEX):
             args, kwargs = obj[tags.NEWARGSEX]
         else:
-            args = getargs(obj, classes=self._classes)
+            args = getargs(obj, classes=self._classes, classes_strict=self.classes_strict)
             kwargs = {}
         if args:
             args = self._restore(args)
@@ -825,7 +850,7 @@ class Unpickler:
 
     def _restore_object(self, obj: dict[str, Any]) -> Any:
         class_name = obj[tags.OBJECT]
-        cls = util.loadclass(class_name, classes=self._classes)
+        cls = util.loadclass(class_name, classes=self._classes, strict=self.classes_strict)
         handler = handlers.get(cls, handlers.get(class_name))  # type: ignore[arg-type]
         if handler is not None:  # custom handler
             proxy = _Proxy()
@@ -843,7 +868,9 @@ class Unpickler:
         return self._restore_object_instance(obj, cls, class_name)
 
     def _restore_function(self, obj: dict[str, Any]) -> Any:
-        return util.loadclass(obj[tags.FUNCTION], classes=self._classes)
+        return util.loadclass(
+            obj[tags.FUNCTION], classes=self._classes, strict=self.classes_strict
+        )
 
     def _restore_set(self, obj: dict[str, Any]) -> set[Any]:
         try:
