@@ -48,7 +48,7 @@ v5.0.0
       by value. Certain binary structured arrays can no longer decode properly. (+668)
     * **Breaking Change**: Removed the ``safe`` argument for ``decode()`` and ``Unpickler``,
       along with ``jsonpickle.unpickler.loadrepr()``. Remove ``safe=True`` from calls to
-      ``decode()``. ``py/repr`` tags are no longer decoded and are read as plain dicts. (#597) (+669)
+      ``decode()``. ``py/repr`` tags are no longer decoded and are read as plain dicts. (#597)
     * Fix bug where a pandas DataFrame could be restored with narrower column dtypes
       than it was saved with, silently wrapping integers and rounding floats. The
       dtype codes generated in various different orders between processes, so a code
