@@ -696,20 +696,6 @@ def test_thing_with_module(pickler, unpickler):
     assert inflated.themodule == os
 
 
-def test_thing_with_module_safe(pickler, unpickler):
-    """Objects with inner references to modules can roundtrip in safe mode"""
-    obj = Thing("with-module")
-    obj.themodule = os
-    flattened = pickler.flatten(obj)
-    unpickler.safe = True
-    inflated = unpickler.restore(flattened)
-    assert inflated.themodule is os
-    # Unsafe mode
-    unpickler.safe = False
-    inflated = unpickler.restore(flattened)
-    assert inflated.themodule is os
-
-
 def test_thing_with_submodule(pickler, unpickler):
     """Objects with inner references to modules can roundtrip"""
     obj = Thing("with-submodule")
@@ -819,18 +805,12 @@ def test_restore_legacy_builtins():
 
 
 @pytest.mark.parametrize(
-    "value,expect",
-    [
-        ("module_does_not_exist/ignored", None),
-        ("builtins/int", None),
-        ("builtins/invalid.int", None),
-        ("builtins/builtinsx.int", None),
-    ],
+    "value",
+    ["os/os", "datetime/datetime.datetime.now()", "builtins/__import__('os').getcwd()"],
 )
-def test_restore_invalid_repr(value, expect, unpickler):
-    """Test restoring invalid repr tags"""
-    result = unpickler.restore({tags.REPR: value})
-    assert result is expect
+def test_repr_tags_are_plain_data(value, unpickler):
+    """py/repr tags, which jsonpickle v4 stopped writing, are no longer resolved"""
+    assert unpickler.restore({tags.REPR: value}) == {tags.REPR: value}
 
 
 def test_unpickler_on_missing():

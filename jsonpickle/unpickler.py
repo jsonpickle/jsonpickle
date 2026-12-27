@@ -24,7 +24,6 @@ def decode(
     context: "Unpickler | None" = None,
     keys: bool = True,
     reset: bool = True,
-    safe: bool = True,
     classes: ClassesType | None = None,
     on_missing: MissingHandler = "ignore",
     handle_readonly: bool = False,
@@ -47,15 +46,6 @@ def decode(
         in order to retain object references during pickling.
         This flag is not typically used outside of a custom handler or
         `__getstate__` implementation.
-
-    :param safe: If set to ``False``, use of ``eval()`` for backwards-compatible (pre-0.7.0)
-        deserialization of repr-serialized objects is enabled. Defaults to ``True``.
-        The default value was ``False`` in jsonpickle v3 and changed to ``True`` in jsonpickle v4.
-
-        .. warning::
-
-            ``eval()`` is used when set to ``False`` and is not secure against
-            malicious inputs. You should avoid setting ``safe=False``.
 
     :param classes: If set to a single class, or a sequence (list, set, tuple) of
         classes, then the classes will be made available when constructing objects.
@@ -97,7 +87,6 @@ def decode(
     is_ephemeral_context = context is None
     context = context or Unpickler(
         keys=keys,
-        safe=safe,
         on_missing=on_missing,
         handle_readonly=handle_readonly,
         handler_context=handler_context,
@@ -247,28 +236,6 @@ def make_blank_classic(cls: type) -> Any:
     return instance
 
 
-def loadrepr(reprstr: str) -> Any:
-    """Returns an instance of the object from the object's repr() string.
-    It involves the dynamic specification of code.
-
-    .. warning::
-
-        This function is unsafe and uses `eval()`.
-
-    >>> obj = loadrepr('datetime/datetime.datetime.now()')
-    >>> obj.__class__.__name__
-    'datetime'
-
-    """
-    module, evalstr = reprstr.split("/")
-    mylocals = locals()
-    localname = module
-    if "." in localname:
-        localname = module.split(".", 1)[0]
-    mylocals[localname] = __import__(module)
-    return eval(evalstr, mylocals)
-
-
 def _loadmodule(module_str: str) -> Any | None:
     """Returns a reference to a module.
 
@@ -320,14 +287,12 @@ class Unpickler:
     def __init__(
         self,
         keys: bool = True,
-        safe: bool = True,
         on_missing: MissingHandler = "ignore",
         handle_readonly: bool = False,
         handler_context: Any = None,
     ) -> None:
         self.backend = json
         self.keys = keys
-        self.safe = safe
         self.on_missing = on_missing
         self.handle_readonly = handle_readonly
         # Custom context passed through to custom handlers, see #452
@@ -574,14 +539,6 @@ class Unpickler:
     def _restore_module(self, obj: dict[str, Any]) -> Any:
         new_obj = _loadmodule(obj[tags.MODULE])
         return self._mkref(new_obj)
-
-    def _restore_repr_safe(self, obj: dict[str, Any]) -> Any:
-        new_obj = _loadmodule(obj[tags.REPR])
-        return self._mkref(new_obj)
-
-    def _restore_repr(self, obj: dict[str, Any]) -> Any:
-        obj = loadrepr(obj[tags.REPR])
-        return self._mkref(obj)
 
     def _loadfactory(self, obj: dict[str, Any]) -> Any | None:
         default_factory = None
@@ -936,11 +893,6 @@ class Unpickler:
                 restore = self._restore_function
             elif tags.MODULE in obj:
                 restore = self._restore_module
-            elif tags.REPR in obj:
-                if self.safe:
-                    restore = self._restore_repr_safe
-                else:
-                    restore = self._restore_repr
             else:
                 restore = self._restore_dict  # type: ignore[assignment]
         elif type(obj) is list:
