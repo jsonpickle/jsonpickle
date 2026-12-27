@@ -42,6 +42,10 @@ v5.0.0
       the widest dtype they could possibly represent. (+634)
     * **Breaking Change**: The minimum supported numpy version was raised from 1.21
       to 1.23. (+643)
+    * **Breaking Change**: Fix the numpy extension building arrays from data that held object
+      pointers. Decoding now raises ``ValueError`` for binary data or views whose dtype holds
+      objects, and for views with a negative offset. Arrays holding objects are now always stored
+      by value. Certain binary structured arrays can no longer decode properly. (+668)
     * Fix bug where a pandas DataFrame could be restored with narrower column dtypes
       than it was saved with, silently wrapping integers and rounding floats. The
       dtype codes generated in various different orders between processes, so a code

@@ -208,7 +208,8 @@ class NumpyNDArrayHandlerBinary(NumpyNDArrayHandler):
 
     def flatten(self, obj: npt.NDArray[Any], data: dict[str, Any]) -> dict[str, Any]:
         """encode numpy to json"""
-        if self.size_threshold is None or self.size_threshold >= obj.size:
+        small = self.size_threshold is None or self.size_threshold >= obj.size
+        if small or (obj.dtype.hasobject and obj.dtype != object):
             # encode as text
             data = super().flatten(obj, data)
         else:
@@ -270,6 +271,8 @@ class NumpyNDArrayHandlerBinary(NumpyNDArrayHandler):
             if dtype == object:
                 values = json.loads(buf.decode())
                 arr = object_array(values, tuple(data["shape"]), data.get("order", "C"))
+            elif dtype.hasobject:
+                raise ValueError(f"Cannot read numpy dtype {dtype} from binary data!")
             else:
                 arr = np.ndarray(
                     buffer=buf,
@@ -352,7 +355,7 @@ class NumpyNDArrayHandlerView(NumpyNDArrayHandlerBinary):
         """encode numpy to json"""
         base = obj.base
         deepcopy_failed = False
-        if base is None and obj.flags.forc:
+        if obj.dtype.hasobject or (base is None and obj.flags.forc):
             # store by value
             data = super().flatten(obj, data)
             # ensure that views on arrays stored as text
@@ -479,6 +482,25 @@ class NumpyNDArrayHandlerView(NumpyNDArrayHandlerBinary):
                 )
 
             dtype = self.restore_dtype(data)
+            offset = data.get("offset", 0)
+            if isinstance(base, np.ndarray) and dtype.hasobject and dtype == base.dtype:
+                # this is an object array view from jsonpickle < 5.0.0, so we copy its
+                # elements out of the base by index
+                shape = tuple(data["shape"])
+                strides = data.get("strides") or np.empty(shape, dtype).strides
+                indices = np.indices(shape)
+                pos = np.asarray(offset + sum(i * s for i, s in zip(indices, strides)))
+                if (pos % dtype.itemsize).any() or pos.min(initial=0) < 0:
+                    raise ValueError(
+                        f"Cannot view numpy dtype {dtype} at offset {offset}!"
+                    )
+                arr = cast(
+                    npt.NDArray[Any], base.ravel(order="K")[pos // dtype.itemsize]
+                )
+                self.restore_flags(data, arr)
+                return arr
+            if dtype.hasobject or offset < 0:
+                raise ValueError(f"Cannot view numpy dtype {dtype} at offset {offset}!")
             if isinstance(base, np.ndarray):
                 # a view's byteorder is relative to its base, so start from
                 # the byteorder the base was actually restored with
@@ -487,7 +509,7 @@ class NumpyNDArrayHandlerView(NumpyNDArrayHandlerBinary):
                 buffer=buffer,
                 dtype=dtype.newbyteorder(data.get("byteorder", "|")),
                 shape=data.get("shape"),  # type: ignore[arg-type]
-                offset=data.get("offset", 0),
+                offset=offset,
                 strides=data.get("strides", None),
             )
 

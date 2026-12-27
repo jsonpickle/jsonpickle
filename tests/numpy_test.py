@@ -3,6 +3,7 @@ import json
 import sys
 import types
 import warnings
+import zlib
 
 import pytest
 
@@ -330,6 +331,88 @@ def test_buffer():
         _a = roundtrip(a)
         npt.assert_array_equal(a, _a)
         assert len(w) == warn_count
+
+
+def b64(raw, compress=False):
+    return jsonpickle.util.b64encode(zlib.compress(raw) if compress else raw)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        # binary data read as a structured dtype holding object pointers
+        {"dtype": "[('a', 'O')]", "values": b64(bytes(8), True), "shape": [1]},
+        # a view reading object pointers from a bytes base
+        {"dtype": "|O", "base": {"py/b64": b64(bytes(8))}, "shape": [1]},
+        # a view starting before its base
+        {"dtype": "|u1", "base": {"py/b64": b64(bytes(8))}, "shape": [8], "offset": -1},
+    ],
+)
+def test_crafted_arrays_cannot_read_raw_memory(data):
+    string = json.dumps({"py/object": "numpy.ndarray", **data})
+    with pytest.raises(ValueError, match="Cannot (read|view) numpy dtype"):
+        jsonpickle.decode(string)
+
+
+# object array views as jsonpickle 4.1.1 wrote them, by reference to their base
+OBJECT_BASE = '{"py/object": "numpy.ndarray", "dtype": "object", "values": %s}'
+OBJECT_VIEW = (
+    '{"py/object": "numpy.ndarray", "base": {"py/id": 1}, "dtype": "object", %s}'
+)
+FLAT = '["a", "b", "c", "d", "e", "f"]'
+GRID = '[["00", "01", "02", "03"], ["10", "11", "12", "13"], ["20", "21", "22", "23"]]'
+
+
+@pytest.mark.parametrize(
+    "values, view, expect",
+    [
+        (FLAT, '"offset": 8, "strides": [16], "shape": [3]', lambda a: a[1::2]),
+        (FLAT, '"offset": 40, "strides": [-8], "shape": [6]', lambda a: a[::-1]),
+        (
+            GRID,
+            '"offset": 32, "strides": [32, 16], "shape": [2, 2]',
+            lambda a: a[1:, ::2],
+        ),
+        (GRID, '"strides": [8, 32], "shape": [4, 3]', lambda a: a.T),
+        (FLAT, '"offset": 16, "shape": [2]', lambda a: a[2:4]),
+    ],
+)
+def test_object_array_views_from_older_versions(values, view, expect):
+    """Views of object arrays are copied out of their base by index"""
+    string = f"[{OBJECT_BASE % values}, {OBJECT_VIEW % view}]"
+    base, actual = jsonpickle.decode(string)
+    assert actual.tolist() == expect(base).tolist()
+    # the elements are the base's objects, not copies of them
+    assert all(a is b for a, b in zip(actual.flat, expect(base).flat))
+
+
+@pytest.mark.parametrize(
+    "view, error",
+    [
+        ('"offset": 4, "shape": [1]', ValueError),  # between two pointers
+        ('"offset": 48, "shape": [1]', IndexError),  # past the end of the base
+        ('"offset": 8, "strides": [-16], "shape": [2]', ValueError),  # before the base
+    ],
+)
+def test_crafted_object_array_views_are_rejected(view, error):
+    string = f"[{OBJECT_BASE % FLAT}, {OBJECT_VIEW % view}]"
+    with pytest.raises(error):
+        jsonpickle.decode(string)
+
+
+def test_object_arrays_are_stored_by_value():
+    """
+    Arrays holding objects should never store pointers,
+    either as binary data or as views.
+    """
+    records = np.empty(30, dtype=[("i", "i8"), ("o", object)])
+    records["i"] = range(30)
+    records["o"] = [str(i) for i in range(30)]
+    objects = np.array([[i] for i in range(30)] + [None], dtype=object)[:-1]
+    for expect in (records, records[1:], objects, objects[::2]):
+        actual = roundtrip(expect)
+        assert actual.dtype == expect.dtype
+        assert actual.tolist() == expect.tolist()
 
 
 def test_as_strided():
