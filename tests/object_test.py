@@ -1291,3 +1291,31 @@ def test_ossfuzz_566854432():
     value = """{"py/object": "builtins.ValueError", "json://9": []}"""
     actual = jsonpickle.loads(value)
     assert isinstance(actual, ValueError)
+
+
+def test_ossfuzz_599111140():
+    """fuzz test from https://issues.oss-fuzz.com/issues/599111140"""
+    value = """
+    {
+        "py/reduce": [
+            {
+                "py/reduce": [
+                    {"oyt": "wd;oP"},
+                    {"py/id": -0},
+                    {"py/set": "wd;oP"},
+                    {"py/id": -7},
+                    {"py/set": "wd~;oP"},
+                    {"py/id": -7},
+                    {"py/id": -8},
+                    {"py/set": "wd~;oP"},
+                    {"py/id": -5},
+                    {"pyoset": "w}S}"},
+                    {"py/id": -1},
+                    {"py/set": "wvd;OP"}
+                ]
+            }
+        ]
+    }
+    """
+    actual = jsonpickle.loads(value)
+    assert actual == []

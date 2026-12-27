@@ -150,6 +150,8 @@ v5.0.0
       as ``bytes``, losing its other keys. Both tags are now reserved, so such
       keys are escaped with ``keys=True`` and dropped with ``keys=False``, like
       the other wire tags. (#659) (+660)
+    * The unpickler now guards against malformed ``py/reduce`` payloads.
+      `ossfuzz #599111140 <https://issues.oss-fuzz.com/issues/599111140>`_. (+667)
 
 v4.1.2
 ======
