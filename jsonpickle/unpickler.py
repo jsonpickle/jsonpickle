@@ -491,7 +491,7 @@ class Unpickler:
             return result
         if len(reduce_val) < 6:
             reduce_val.extend([None] * (6 - len(reduce_val)))
-        f, args, state, listitems, dictitems, state_setter = reduce_val
+        f, args, state, listitems, dictitems, state_setter = reduce_val[:6]
 
         if f == tags.NEWOBJ or getattr(f, "__name__", "") == "__newobj__":
             # mandated special case
