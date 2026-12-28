@@ -737,6 +737,30 @@ def test_supports_getstate_setstate(pickler, unpickler):
     assert obj == inflated
 
 
+class EmptyStateThing:
+    """__getstate__() excludes everything, returning an empty dict"""
+
+    def __init__(self):
+        self.hidden = object()
+
+    def __getstate__(self):
+        return {}
+
+    def __setstate__(self, state):
+        self.restored_state = state
+
+
+def test_getstate_returning_empty_dict(pickler, unpickler):
+    """A __getstate__() returning {} is still a state (#454)"""
+    obj = EmptyStateThing()
+    flattened = pickler.flatten(obj)
+    assert flattened[tags.STATE] == {}
+    assert "hidden" not in flattened
+    inflated = unpickler.restore(flattened)
+    assert inflated.restored_state == {}
+    assert not hasattr(inflated, "hidden")
+
+
 def test_references(pickler, unpickler):
     """References in lists can roundtrip"""
     obj_a = Thing("foo")

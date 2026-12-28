@@ -55,6 +55,9 @@ v5.0.0
       like ``pd/f`` meant ``float64`` in some processes and ``float32`` in others.
       Codes should now be the same in every process. (+634)
     * Mypy-compatible typing has been added to the entire jsonpickle public API! (#561) (+563) (+603)
+    * Fix bug where a ``__getstate__()`` returning an empty dict was ignored, so the
+      pickler fell back to flattening ``__dict__`` and leaked attributes that the
+      state had excluded. (#454)
     * Fixed bug with pickling subclasses of Exception with keyword-only args. (#564) (+565)
     * Removed jsonpickleJS from the tree. (#568) (+569)
     * Add support for the ``types`` module in ``util.importable_name`` (#574) (+575)
