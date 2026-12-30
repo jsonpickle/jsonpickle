@@ -162,6 +162,37 @@ class ThingWithStringSlots:
         self.ab = a + b
 
 
+class ThingWithSlotsAndDict:
+    __slots__ = ("__dict__", "a")
+
+    def __init__(self, a, b):
+        self.a = a
+        self.b = b
+
+
+class ThingWithSlotsAndPlainSubclass(ThingWithSlots):
+    def __init__(self, a, b, c):
+        ThingWithSlots.__init__(self, a, b)
+        self.c = c
+
+
+class ThingWithPrivateSlots:
+    __slots__ = ("__a",)
+
+    def __init__(self, a):
+        self.__a = a
+
+    @property
+    def a(self):
+        return self.__a
+
+
+class ThingWithInheritedPrivateSlots(ThingWithPrivateSlots):
+    def __init__(self, a, b):
+        ThingWithPrivateSlots.__init__(self, a)
+        self.b = b
+
+
 class ThingWithSelfAsDefaultFactory(collections.defaultdict):
     """defaultdict subclass that uses itself as its default factory"""
 
@@ -1099,6 +1130,51 @@ def test_newstyleslots_string_slot():
     jsonstr = jsonpickle.encode(obj)
     newobj = jsonpickle.decode(jsonstr)
     assert newobj.ab == "ab"
+
+
+def test_slots_and_dict():
+    """Serialize an object with both __slots__ and __dict__"""
+    obj = ThingWithSlotsAndDict("alpha", "bravo")
+    jsonstr = jsonpickle.encode(obj)
+    newobj = jsonpickle.decode(jsonstr)
+    assert newobj.a == "alpha"
+    assert newobj.b == "bravo"
+
+
+def test_slots_inherited_by_plain_subclass():
+    """Serialize a plain subclass of a slotted class"""
+    obj = ThingWithSlotsAndPlainSubclass("alpha", "bravo", "charlie")
+    jsonstr = jsonpickle.encode(obj)
+    newobj = jsonpickle.decode(jsonstr)
+    assert newobj.a == "alpha"
+    assert newobj.b == "bravo"
+    assert newobj.c == "charlie"
+
+
+def test_slots_and_dict_deleted_slot():
+    """Serialize slots and dict with a deleted slot attribute"""
+    obj = ThingWithSlotsAndDict("alpha", "bravo")
+    del obj.a
+    jsonstr = jsonpickle.encode(obj)
+    newobj = jsonpickle.decode(jsonstr)
+    assert not hasattr(newobj, "a")
+    assert newobj.b == "bravo"
+
+
+def test_slots_and_dict_unpicklable_false():
+    """Serialize slots and dict with unpicklable=False"""
+    obj = ThingWithSlotsAndDict("alpha", "bravo")
+    jsonstr = jsonpickle.encode(obj, unpicklable=False)
+    assert jsonstr == '{"b": "bravo", "a": "alpha"}'
+
+
+def test_inherited_private_slots():
+    """Serialize inherited private slots with a __dict__"""
+    obj = ThingWithInheritedPrivateSlots("alpha", "bravo")
+    jsonstr = jsonpickle.encode(obj)
+    newobj = jsonpickle.decode(jsonstr)
+    assert newobj.a == "alpha"
+    assert newobj.b == "bravo"
 
 
 def test_enum34_nested():
