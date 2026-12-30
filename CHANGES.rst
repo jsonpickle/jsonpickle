@@ -1,6 +1,8 @@
 v5.0.0
 ======
-    * **Breaking Change**: The ``yaml`` module is no longer registered by default.
+  * Queue contents and ``maxsize`` are now preserved when serializing
+    ``queue.Queue``, ``queue.LifoQueue`` and ``queue.PriorityQueue``. (+669)
+* **Breaking Change**: The ``yaml`` module is no longer registered by default.
       You can re-enable yaml support using ``jsonpickle.ext.yaml.register()``.
       (#550) (+551)
     * **Breaking Change**: Support for CPython 3.7 3.8, and 3.9 was dropped, and support for
