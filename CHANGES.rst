@@ -1,3 +1,10 @@
+v5.0.1
+======
+    * Fixed encoding of functions whose module-level name was rebound by a
+      decorator to a wrapper object; the original function is now referenced
+      through the wrapper (e.g. ``module.name.func``) instead of decoding
+      back to the wrapper itself. (#467) (+673)
+
 v5.0.0
 ======
     * **Breaking Change**: The ``yaml`` module is no longer registered by default.
