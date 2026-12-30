@@ -161,7 +161,7 @@ v5.0.0
       `ossfuzz #599111140 <https://issues.oss-fuzz.com/issues/599111140>`_. (+667)
     * Fix bug where objects with both ``__slots__`` and ``__dict__`` (including
       subclasses of a slotted class that do not define ``__slots__``) silently
-      lost their slot attributes when encoded. (#306)
+      lost their slot attributes when encoded. (#306) (+674)
 
 v4.1.2
 ======
