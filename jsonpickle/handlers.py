@@ -262,21 +262,37 @@ RegexHandler.handles(type(re.compile("")))
 
 
 class QueueHandler(BaseHandler):
-    """Opaquely serializes Queue objects
+    """Serialize Queue objects by their contents
 
-    Queues contains mutex and condition variables which cannot be serialized.
-    Construct a new Queue instance when restoring.
+    Queues contain mutex and condition variables which cannot be
+    serialized, so only ``maxsize`` and a snapshot of the queued items
+    are stored. Restoring constructs a new queue of the recorded class
+    and puts the items back in order. Payloads written before items
+    were stored have neither key and restore as an empty queue.
 
     """
 
+
     def flatten(self, obj: queue.Queue[Any], data: dict[str, Any]) -> HandlerReturn:
+        with obj.mutex:
+            items = list(obj.queue)
+        data["maxsize"] = obj.maxsize
+        data["queue"] = [self.context._flatten(item) for item in items]
         return data
 
     def restore(self, data: dict[str, Any]) -> queue.Queue[Any]:
-        return queue.Queue()
+        cls = util.loadclass(data.get(tags.OBJECT, ""))
+        if not (isinstance(cls, type) and issubclass(cls, queue.Queue)):
+            cls = queue.Queue
+        obj = cls(maxsize=data.get("maxsize", 0))
+        for item in data.get("queue", []):
+            obj.put_nowait(self.context._restore(item))
+        return obj
 
 
 QueueHandler.handles(queue.Queue)
+QueueHandler.handles(queue.LifoQueue)
+QueueHandler.handles(queue.PriorityQueue)
 
 
 class CloneFactory:
