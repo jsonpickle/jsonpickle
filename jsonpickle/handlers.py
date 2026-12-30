@@ -16,6 +16,7 @@ import io
 import queue
 import re
 import threading
+import types
 import uuid
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, NoReturn, TypeAlias, TypeVar
@@ -196,6 +197,25 @@ class ArrayHandler(BaseHandler):
 
 
 ArrayHandler.handles(array.array)
+
+
+class MappingProxyHandler(BaseHandler):
+    """Flatten and restore types.MappingProxyType objects"""
+
+    def flatten(
+        self, obj: types.MappingProxyType, data: dict[str, Any]
+    ) -> HandlerReturn:
+        if not self.context.unpicklable:
+            return self.context.flatten(dict(obj), reset=False)
+        data["values"] = self.context.flatten(dict(obj), reset=False)
+        return data
+
+    def restore(self, data: dict[str, Any]) -> types.MappingProxyType:
+        values = self.context.restore(data["values"], reset=False)
+        return types.MappingProxyType(values)
+
+
+MappingProxyHandler.handles(types.MappingProxyType)
 
 
 class DatetimeHandler(BaseHandler):
