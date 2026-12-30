@@ -18,6 +18,25 @@ import jsonpickle.handlers
 from jsonpickle import tags, util
 
 
+class _FuncWrapper:
+    """Callable wrapper used by test_decorated_function_roundtrip."""
+
+    def __init__(self, func):
+        self.func = func
+
+    def __call__(self, *args, **kwargs):
+        return self.func(*args, **kwargs)
+
+
+def _wrap_func(func):
+    return _FuncWrapper(func)
+
+
+@_wrap_func
+def _wrapped_function():
+    return "Mate"
+
+
 class ListLike:
     def __init__(self):
         self.internal_list = []
@@ -787,6 +806,15 @@ def test_builtin_function():
     actual = jsonpickle.decode(json)
     assert expect == actual
     assert expect is actual
+
+
+def test_decorated_function_roundtrip():
+    """A function wrapped by a decorator that rebinds its name (#467)."""
+    assert type(_wrapped_function) is _FuncWrapper
+    decoded = jsonpickle.decode(jsonpickle.encode(_wrapped_function))
+    assert type(decoded) is _FuncWrapper
+    assert type(decoded.func) is not _FuncWrapper
+    assert decoded() == "Mate"
 
 
 def test_restore_legacy_builtins():

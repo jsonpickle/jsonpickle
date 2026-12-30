@@ -1,5 +1,9 @@
 v5.0.0
 ======
+    * Fixed encoding of functions whose module-level name was rebound by a
+      decorator to a wrapper object; the original function is now referenced
+      through the wrapper (e.g. ``module.name.func``) instead of decoding
+      back to the wrapper itself. (#467) (+670)
     * **Breaking Change**: The ``yaml`` module is no longer registered by default.
       You can re-enable yaml support using ``jsonpickle.ext.yaml.register()``.
       (#550) (+551)
