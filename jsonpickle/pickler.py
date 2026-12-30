@@ -10,7 +10,6 @@ import sys
 import types
 import warnings
 from collections.abc import Callable, Iterable, Sequence
-from itertools import chain
 from typing import Any
 
 from . import handlers, tags, util
@@ -531,6 +530,33 @@ class Pickler:
 
         return data
 
+    def _flatten_slot_attrs(
+        self, obj: Any, data: dict[str, Any], exclude: Iterable[str] = ()
+    ) -> bool:
+        """Flatten __slots__ attributes from every class in the MRO."""
+        ok = False
+        seen: set[str] = set()
+        for cls in obj.__class__.mro():
+            # cls.__dict__, not getattr(): inherited slots must not repeat.
+            slots = _wrap_string_slot(cls.__dict__.get("__slots__", ()))
+            for k in slots:
+                if k in seen or k in exclude or k in ("__dict__", "__weakref__"):
+                    continue
+                seen.add(k)
+                # Private slot names are mangled with the defining class.
+                if k.startswith("__") and not k.endswith("__"):
+                    attr = f"_{cls.__name__.lstrip('_')}{k}"
+                else:
+                    attr = k
+                try:
+                    value = getattr(obj, attr)
+                except AttributeError:
+                    # The attribute may have been deleted
+                    continue
+                self._flatten_key_value_pair(k, value, data)
+                ok = True
+        return ok
+
     def _flatten_newstyle_with_slots(
         self,
         obj: Any,
@@ -547,7 +573,7 @@ class Pickler:
         if self.include_properties:
             data = self._flatten_properties(obj, data, allslots)
 
-        if not self._flatten_obj_attrs(obj, chain(*allslots), data, exclude):
+        if not self._flatten_slot_attrs(obj, data, exclude):
             attrs = [
                 x for x in dir(obj) if not x.startswith("__") and not x.endswith("__")
             ]
@@ -579,7 +605,7 @@ class Pickler:
         data: dict[str, Any] = {}
         has_class = hasattr(obj, "__class__")
         has_dict = hasattr(obj, "__dict__")
-        has_slots = not has_dict and hasattr(obj, "__slots__")
+        has_slots = hasattr(obj, "__slots__")
         has_getnewargs = util.has_method(obj, "__getnewargs__")
         has_getnewargs_ex = util.has_method(obj, "__getnewargs_ex__")
         has_getinitargs = util.has_method(obj, "__getinitargs__")
@@ -729,7 +755,12 @@ class Pickler:
 
             # hack for zope persistent objects; this unghostifies the object
             getattr(obj, "_", None)
-            return self._flatten_dict_obj(obj.__dict__, data, exclude=exclude)
+            data = self._flatten_dict_obj(obj.__dict__, data, exclude=exclude)
+            if has_slots:
+                # Both __dict__ and __slots__ can exist (#306); slot
+                # descriptors shadow __dict__ entries, so flatten last.
+                self._flatten_slot_attrs(obj, data, exclude)
+            return data
 
         if has_slots:
             return self._flatten_newstyle_with_slots(obj, data, exclude=exclude)
