@@ -56,6 +56,14 @@ def decode(
         be used to deserialize encoded objects into a new class. An example of using
         this argument can be found in examples/changing_class_path.py on GitHub.
 
+        .. warning::
+
+            By default, `classes` is additive only: names not found there still
+            fall back to an unrestricted global import, so `classes` does NOT
+            act as an allowlist and does not make it safe to decode untrusted
+            input. Use the :class:`Allow` context manager if you need that
+            restriction.
+
     :param on_missing: If set to 'error', it will raise an error if the class it's
         decoding is not found. If set to 'warn', it will warn you in said case.
         If set to a non-awaitable function, it will call said callback function
@@ -100,6 +108,88 @@ def decode(
         # prevent garbage collection from occuring.
         context.reset()
     return result
+
+
+class Allow:
+    """Holds a fixed set of classes/functions as the only ones `decode()`
+    may construct or call, for calls made through it.
+
+    Unlike plain `classes=`, which is additive only (anything not listed
+    still falls back to an unrestricted global import), the classes and
+    functions passed to `Allow(...)` are a real allowlist: anything else
+    encountered in `py/object`/`py/type`/`py/function`/`py/reduce` tags
+    resolves to ``None`` (handled like any other missing class, see
+    `decode(on_missing=...)`) instead of being imported from the global
+    module scope.
+
+    Usage::
+
+        allow = jsonpickle.Allow(MyClass, OtherClass)
+        obj = allow.decode(untrusted_json)
+
+    An `Allow` instance holds no other state and nothing needs cleaning up
+    after use, so there is no need to scope it with a `with` block: build
+    one (e.g. as a module-level constant) and reuse it for as long as you
+    like. Each instance holds its own allowlist rather than toggling any
+    global or module-level flag, so concurrent `decode()` calls made
+    through a different `Allow` instance, or through plain `decode()`, are
+    unaffected.
+
+    This is still not a sandbox: a permitted class's own
+    `__reduce__`/`__setstate__` runs as normal once it is constructed, so
+    only pass classes/functions you trust.
+    """
+
+    def __init__(self, *classes: Any) -> None:
+        self._classes = classes
+
+    def decode(
+        self,
+        string: str,
+        keys: bool = True,
+        reset: bool = True,
+        safe: bool = True,
+        classes: ClassesType | None = None,
+        on_missing: MissingHandler = "ignore",
+        handle_readonly: bool = False,
+        handler_context: Any = None,
+    ) -> Any:
+        """Like `jsonpickle.decode`, restricted to this `Allow`'s classes.
+
+        :param classes: Not accepted here: raises `ValueError` if passed.
+            The classes/functions given to `Allow(...)` are already the
+            allowlist for every `decode()` call made through it, so a
+            second, separate `classes=` allowlist on the call itself would
+            leave two disconnected lists of what's permitted.
+
+        :param safe: Must stay ``True`` (the default): raises `ValueError`
+            if set to ``False``. The legacy ``py/repr`` deserialization
+            path that ``safe=False`` enables uses `eval()` directly and
+            does not consult `classes`/the allowlist at all, so allowing
+            it here would let it silently bypass `Allow`'s entire purpose.
+        """
+        if classes is not None:
+            raise ValueError(
+                "classes= cannot be passed to Allow.decode(): the classes "
+                "given to Allow(...) are already this call's allowlist."
+            )
+        if not safe:
+            raise ValueError(
+                "safe=False cannot be passed to Allow.decode(): it enables "
+                "the eval()-based py/repr path, which does not consult "
+                "the allowlist and would bypass Allow(...) entirely."
+            )
+        context = Unpickler(
+            keys=keys,
+            safe=safe,
+            on_missing=on_missing,
+            handle_readonly=handle_readonly,
+            handler_context=handler_context,
+            classes_strict=True,
+        )
+        return decode(
+            string, context=context, reset=reset, classes=list(self._classes)
+        )
 
 
 def _safe_hasattr(obj: Any, attr: str) -> bool:
@@ -194,7 +284,11 @@ def has_tag(obj: Any, tag: str) -> bool:
     return type(obj) is dict and tag in obj
 
 
-def getargs(obj: dict[str, Any], classes: dict[str, type] | None = None) -> Any:
+def getargs(
+    obj: dict[str, Any],
+    classes: dict[str, type] | None = None,
+    classes_strict: bool = False,
+) -> Any:
     """Return arguments suitable for __new__()"""
     # Let saved newargs take precedence over everything
     if has_tag(obj, tags.NEWARGSEX):
@@ -211,7 +305,7 @@ def getargs(obj: dict[str, Any], classes: dict[str, type] | None = None) -> Any:
         obj_dict = obj[tags.OBJECT]
     except KeyError:
         return []
-    typeref = util.loadclass(obj_dict, classes=classes)
+    typeref = util.loadclass(obj_dict, classes=classes, strict=classes_strict)
     if not typeref:
         return []
     if hasattr(typeref, "_fields") and len(typeref._fields) == len(seq_list):
@@ -290,11 +384,13 @@ class Unpickler:
         on_missing: MissingHandler = "ignore",
         handle_readonly: bool = False,
         handler_context: Any = None,
+        classes_strict: bool = False,
     ) -> None:
         self.backend = json
         self.keys = keys
         self.on_missing = on_missing
         self.handle_readonly = handle_readonly
+        self.classes_strict = classes_strict
         # Custom context passed through to custom handlers, see #452
         self.handler_context = handler_context
 
@@ -531,7 +627,9 @@ class Unpickler:
             return None
 
     def _restore_type(self, obj: dict[str, Any]) -> Any:
-        typeref = util.loadclass(obj[tags.TYPE], classes=self._classes)
+        typeref = util.loadclass(
+            obj[tags.TYPE], classes=self._classes, strict=self.classes_strict
+        )
         if typeref is None:
             return obj
         return typeref
@@ -734,7 +832,7 @@ class Unpickler:
         if has_tag(obj, tags.NEWARGSEX):
             args, kwargs = obj[tags.NEWARGSEX]
         else:
-            args = getargs(obj, classes=self._classes)
+            args = getargs(obj, classes=self._classes, classes_strict=self.classes_strict)
             kwargs = {}
         if args:
             args = self._restore(args)
@@ -782,7 +880,7 @@ class Unpickler:
 
     def _restore_object(self, obj: dict[str, Any]) -> Any:
         class_name = obj[tags.OBJECT]
-        cls = util.loadclass(class_name, classes=self._classes)
+        cls = util.loadclass(class_name, classes=self._classes, strict=self.classes_strict)
         handler = handlers.get(cls, handlers.get(class_name))  # type: ignore[arg-type]
         if handler is not None:  # custom handler
             proxy = _Proxy()
@@ -800,7 +898,9 @@ class Unpickler:
         return self._restore_object_instance(obj, cls, class_name)
 
     def _restore_function(self, obj: dict[str, Any]) -> Any:
-        return util.loadclass(obj[tags.FUNCTION], classes=self._classes)
+        return util.loadclass(
+            obj[tags.FUNCTION], classes=self._classes, strict=self.classes_strict
+        )
 
     def _restore_set(self, obj: dict[str, Any]) -> set[Any]:
         try:

@@ -70,7 +70,7 @@ added to JSON::
 from .backend import JSONBackend, json  # noqa: F401
 from .handlers import register, unregister  # noqa: F401
 from .pickler import Pickler, encode  # noqa: F401
-from .unpickler import Unpickler, decode  # noqa: F401
+from .unpickler import Allow, Unpickler, decode  # noqa: F401
 from .version import __version__  # noqa: F401
 
 __all__ = ("encode", "decode")  # ruff: ignore[RUF022]
