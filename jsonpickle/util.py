@@ -502,7 +502,26 @@ def importable_name(cls: type | Callable[..., Any]) -> str:
             module = cls.__self__.__module__
         else:
             module = cls.__self__.__class__.__module__
-    return f"{module}.{name}"
+    full_name = f"{module}.{name}"
+    # A decorator may have rebound the module-level name to a wrapper
+    # object (e.g. a callable instance holding the original function).
+    # If the name no longer resolves to this object, check whether the
+    # wrapper holds it under a common attribute and extend the path,
+    # so loadclass() resolves back to the original object.
+    resolved = sys.modules.get(untranslate_module_name(module))
+    if resolved is None or "<locals>" in name:
+        return full_name
+    try:
+        for part in name.split("."):
+            resolved = getattr(resolved, part)
+    except AttributeError:
+        return full_name
+    if resolved is cls:
+        return full_name
+    for attr in ("__wrapped__", "func", "__func__"):
+        if getattr(resolved, attr, None) is cls:
+            return f"{full_name}.{attr}"
+    return full_name
 
 
 def _getattr_path(obj: Any, path: str) -> Any:
