@@ -545,6 +545,31 @@ def test_thing_with_queue(pickler, unpickler):
     assert restored.child_2 is restored.childref_2
 
 
+@pytest.mark.parametrize(
+    "cls,expected",
+    [
+        (queue.Queue, ["b", "a"]),
+        (queue.LifoQueue, ["a", "b"]),
+        (queue.PriorityQueue, ["a", "b"]),
+    ],
+)
+def test_queue_roundtrip_preserves_items_and_maxsize(cls, expected):
+    obj = cls(maxsize=3)
+    obj.put("b")
+    obj.put("a")
+    restored = jsonpickle.decode(jsonpickle.encode(obj))
+    assert type(restored) is cls
+    assert restored.maxsize == 3
+    assert [restored.get_nowait() for _ in range(restored.qsize())] == expected
+
+
+def test_queue_old_payload_without_items_restores_empty():
+    restored = jsonpickle.decode('{\"py/object\": \"queue.Queue\"}')
+    assert type(restored) is queue.Queue
+    assert restored.qsize() == 0
+    assert restored.maxsize == 0
+
+
 def test_thing_with_func(pickler, unpickler):
     obj = ThingWithFunctionRefs()
     obj.ref = obj
