@@ -653,8 +653,21 @@ class Unpickler:
                         ):
                             continue
                         raise
+                elif k.endswith("__"):
+                    setattr(instance, k, value)
                 else:
-                    setattr(instance, f"_{instance.__class__.__name__}{k}", value)
+                    # Private names are mangled with the class that
+                    # defined the slot, which may be a base class.
+                    cls = instance.__class__
+                    for base in cls.__mro__:
+                        slots = base.__dict__.get("__slots__", ())
+                        if isinstance(slots, str):
+                            slots = (slots,)
+                        if k in slots:
+                            cls = base
+                            break
+                    k = f"_{cls.__name__.lstrip('_')}{k}"
+                    setattr(instance, k, value)
 
             # This instance has an instance variable named `k` that is
             # currently a proxy and must be replaced
